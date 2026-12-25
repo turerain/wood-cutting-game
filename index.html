@@ -1,0 +1,1477 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <title>切木时光 · 林间小憩</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #234b3d;
+        --paper: #fff9df;
+        --shade: 0 4px 0 #724c2540, 0 8px 20px #323e291f;
+        --pad: clamp(18px, 3.8vw, 60px);
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      html,
+      body {
+        margin: 0;
+        overflow: hidden;
+        height: 100%;
+        font-family: 'PingFang SC', 'Microsoft Yahei', system-ui, sans-serif;
+        background: #aeddbf;
+        color: var(--ink);
+      }
+      #scene {
+        position: fixed;
+        left: 0;
+        top: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+        cursor: grab;
+        touch-action: none;
+        -webkit-touch-callout: none;
+      }
+      /* File viewers may display HTML but never run its scripts. */
+      #preview {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(#86cfd3, #f5f6be 53%, #8dbb64 54%, #598848);
+      }
+      #preview svg { width: 100%; height: 100% }
+      #preview p {
+        position: absolute;
+        bottom: 6%;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(90%, 350px);
+        text-align: center;
+        border-radius: 24px;
+        padding: 12px 18px;
+        background: #183e32;
+        color: var(--paper);
+        font-size: 14px;
+        line-height: 1.6;
+        margin: 0;
+      }
+      .ready #preview, body:not(.ready) #hint, dialog:not([open]) {
+        display: none;
+      }
+      body:not(.ready) nav { opacity: .55; pointer-events: none; }
+      body:not(.ready) #scene {
+        visibility: hidden;
+      }
+      #scene:active {
+        cursor: grabbing;
+      }
+      svg {
+        display: block;
+        flex-shrink: 0;
+      }
+      header {
+        position: absolute;
+        top: calc(env(safe-area-inset-top) + clamp(20px, 4vh, 46px));
+        left: var(--pad);
+        right: var(--pad);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        pointer-events: none;
+      }
+      h1 {
+        display: flex;
+        align-items: center;
+        font-weight: 1000;
+        letter-spacing: 0.04em;
+        margin: 0;
+        gap: 10px;
+        font-size: clamp(24px, 2.2vw, 36px);
+        color: #204a37;
+        -webkit-text-stroke: 5px var(--paper);
+        paint-order: stroke fill;
+        filter: drop-shadow(0 3px 0 #23402f40);
+      }
+      h1 svg {
+        width: 1.92em;
+        height: 1.92em;
+      }
+      nav {
+        display: flex;
+        gap: 14px;
+        pointer-events: auto;
+      }
+      button,
+      .panel {
+        background: linear-gradient(#fffef1, #fff4d7);
+        box-shadow:
+          inset 0 2px 1px white,
+          inset 0 -3px 1px #ebcc97,
+          var(--shade);
+        border: 0;
+        border-radius: 50px;
+      }
+      button {
+        display: grid;
+        place-items: center;
+        color: var(--ink);
+        cursor: pointer;
+        width: 52px;
+        height: 52px;
+        transition: transform 0.18s;
+        font: inherit;
+        font-weight: bold;
+        touch-action: manipulation;
+      }
+      button svg {
+        width: 25px;
+        height: 25px;
+      }
+      button:focus-visible {
+        outline: 4px solid #ffc359;
+        outline-offset: 4px;
+      }
+      @media (hover: hover) {
+        button:hover {
+          transform: translateY(-3px);
+          filter: brightness(1.04);
+        }
+      }
+      button:active {
+        transform: translateY(2px) scale(0.96);
+      }
+      #status {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 6px 24px;
+        width: 252px;
+        padding: 10px 22px 15px;
+        border-radius: 23px;
+      }
+      #species {
+        font-size: 16px;
+        letter-spacing: 0.1em;
+        font-weight: 900;
+        display: flex;
+        gap: 7px;
+        align-items: center;
+      }
+      #species svg {
+        width: 17px;
+        height: 20px;
+      }
+      #counter {
+        font:
+          800 17px/1.1 ui-rounded,
+          'Arial Rounded MT Bold',
+          system-ui;
+        color: #80725c;
+      }
+      #count {
+        font-size: 24px;
+        color: var(--ink);
+      }
+      #segments {
+        display: flex;
+        gap: 4px;
+        grid-column: span 2;
+      }
+      #segments i {
+        flex: 1;
+        height: 9px;
+        border-radius: 8px;
+        box-shadow: inset 0 2px 1px #8857292b;
+        background: #e6d4ae;
+        transition: 0.26s;
+      }
+      #segments .filled {
+        background: #65b15d;
+        box-shadow:
+          inset 0 -2px 0 #478a42,
+          inset 0 2px 0 #99d56b;
+      }
+      #hint {
+        position: absolute;
+        left: 50%;
+        bottom: calc(env(safe-area-inset-bottom) + clamp(22px, 5vh, 56px));
+        transform: translateX(-50%);
+        color: #fffbe7;
+        background: #173e32dc;
+        box-shadow:
+          0 4px 18px #2a451f28,
+          inset 0 1px #ffffff33;
+        border-radius: 80px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        white-space: nowrap;
+        padding: 11px 24px 12px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        font-size: 16px;
+        pointer-events: none;
+        transition: 0.4s;
+      }
+      #hint.gone {
+        opacity: 0;
+        transform: translate(-50%, 10px);
+      }
+      #hand {
+        animation: swipe 2.2s ease-in-out infinite;
+      }
+      @keyframes swipe {
+        0%,
+        100% {
+          transform: translateX(-5px);
+        }
+        50% {
+          transform: translateX(5px);
+        }
+      }
+      dialog {
+        border: 0;
+        border-radius: 32px !important;
+        padding: 32px;
+        width: min(340px, 86vw);
+        text-align: center;
+        color: var(--ink);
+        overflow: visible;
+      }
+      dialog::backdrop {
+        background: #1236276b;
+        backdrop-filter: blur(6px);
+      }
+      dialog[open] {
+        animation: appear 0.22s ease-out;
+      }
+      @keyframes appear {
+        from {
+          opacity: 0;
+          transform: scale(0.94);
+        }
+      }
+      dialog svg {
+        margin: auto;
+      }
+      h2 {
+        font-size: 28px;
+        margin: 10px 0 4px;
+      }
+      p {
+        font-size: 16px;
+        margin: 6px 0 22px;
+        color: #6f654c;
+      }
+      #continue {
+        border-radius: 20px;
+        width: 100%;
+        color: #fffce9;
+        background: linear-gradient(#61a85b, #46894c);
+        box-shadow:
+          inset 0 2px #8cc57a,
+          0 4px #2a5f40;
+        font-size: 18px;
+        letter-spacing: 0.1em;
+      }
+      @media (max-width: 740px) {
+        h1 {
+          font-size: 23px;
+          gap: 6px;
+        }
+        nav {
+          gap: 10px;
+        }
+        button {
+          width: 45px;
+          height: 45px;
+        }
+        #status {
+          top: calc(54px + 3vh);
+          width: 202px;
+          padding: 7px 17px 12px;
+          gap: 4px 8px;
+        }
+        #count {
+          font-size: 21px;
+        }
+        #species {
+          font-size: 14px;
+        }
+        #hint {
+          font-size: 14px;
+          bottom: calc(env(safe-area-inset-bottom) + 10vh);
+        }
+      }
+      @media (max-height: 560px) {
+        header {
+          top: 12px;
+        }
+        h1 {
+          font-size: 20px;
+        }
+        #status {
+          width: 160px;
+          top: 0;
+          gap: 2px 6px;
+          padding: 5px 14px 9px;
+        }
+        #species,
+        #counter {
+          font-size: 13px;
+        }
+        #count {
+          font-size: 17px;
+        }
+        #segments i {
+          height: 6px;
+        }
+        button {
+          width: 38px;
+          height: 38px;
+        }
+        button svg {
+          width: 20px;
+          height: 20px;
+        }
+        #hint {
+          bottom: 9px;
+          font-size: 13px;
+          padding: 6px 15px;
+        }
+        dialog {
+          padding: 16px 28px;
+        }
+        dialog svg {
+          height: 46px;
+        }
+      }
+      @media (max-width: 520px) and (max-height: 560px) {
+        #status {
+          top: 46px;
+        }
+        #hint {
+          display: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="preview">
+      <svg viewBox="0 0 440 460" aria-hidden="true">
+        <path id="pines" fill="#75a778" d="M-120 262 -20 30 38 220 70 70 124 222 176 110 214 209 268 70 335 199 416 25 530 261Z"/>
+        <path fill="#45866a" d="M-170 269 -37 24 15 227 44 137 98 264 350 247 389 124 416 213 482 0 612 269Z"/>
+        <ellipse cx="214" cy="345" rx="155" ry="24" fill="#558749"/>
+        <path d="M137 245 245 334 M221 255 333 346 M126 347 191 233 M208 357 273 245" stroke="#794322" stroke-width="22"/>
+        <g transform="rotate(12 215 222)">
+          <rect x="30" y="164" width="324" height="118" rx="52" fill="#b15d2d"/>
+          <path d="M46 183H333L312 200H36ZM32 208H317L310 216Z" fill="#e69f53"/>
+          <ellipse cx="318" cy="223" rx="34" ry="58" fill="#ffd890" stroke="#874020" stroke-width="5"/>
+          <g fill="none" stroke="#d38239" stroke-width="3">
+            <ellipse cx="318" cy="223" rx="25" ry="46"/><ellipse cx="318" cy="223" rx="16" ry="33"/><ellipse cx="318" cy="223" rx="7" ry="16"/>
+          </g>
+        </g>
+        <path d="M204 222 357 82 357 127 204 245Z" fill="#dbe9e7" stroke="#688685" stroke-width="2"/>
+        <path d="M350 87 402 53 392 110 351 135Z" fill="none" stroke="#e65227" stroke-width="17" stroke-linejoin="round"/>
+      </svg>
+      <p>当前仅为预览。请用 Safari 或 Chrome 打开并允许 JavaScript，才能拖动锯木。</p>
+    </div>
+    <canvas id="scene" aria-label="在画面上按住鼠标或手指来回拖动锯木，也可以按住空格键。"></canvas>
+    <svg style="position: absolute; width: 0; height: 0" aria-hidden="true">
+      <symbol id="logo" viewBox="0 0 68 68">
+        <g stroke="#fff9df" stroke-width="6" stroke-linejoin="round">
+          <path d="M5 34Q2 12 9 7Q26 6 31 19Q36 6 55 6L53 20Q69 29 61 48Q54 63 33 63Q8 65 5 34Z" fill="#fff9df" />
+        </g>
+        <g stroke="#583d22" stroke-width="2.5" stroke-linejoin="round">
+          <path d="M33 20C50 10 69 24 62 43Q57 59 36 62L19 59Z" fill="#b86b35" />
+          <path d="M45 37L62 31M45 46L61 42M42 56L54 53" stroke-width="2" />
+          <circle cx="27" cy="40" r="22" fill="#e8974f" />
+          <circle cx="27" cy="40" r="18" fill="#ffe29c" stroke="#85461f" />
+          <path
+            d="M27 39C31 42 31 35 27 35C19 34 19 47 27 47C42 47 39 29 28 29C11 27 11 52 26 53"
+            stroke="#d68b41"
+            fill="none"
+            stroke-linecap="round"
+          />
+          <path d="M10 51L16 46M38 24L34 31" fill="none" />
+        </g>
+        <g stroke="#234e34" stroke-width="2.8" stroke-linejoin="round">
+          <path d="M30 21Q32 4 55 6Q51 24 30 21Z" fill="#65ad54" />
+          <path d="M30 21Q27 6 8 7Q10 24 30 21Z" fill="#a7d854" />
+          <path d="M18 14L30 21L43 13" fill="none" stroke-linecap="round" />
+        </g>
+      </symbol>
+    </svg>
+    <header>
+      <h1>
+        <svg><use href="#logo" /></svg>切木时光
+      </h1>
+      <div class="panel" id="status" aria-live="polite">
+        <span id="species"
+          ><svg viewBox="0 0 20 24" fill="#438153">
+            <path d="M10 0 3 9h3L1 15h4L0 21h8v3h4v-3h8l-5-6h4l-5-6h3Z" /></svg
+          ><span id="wood">松木</span></span
+        >
+        <span id="counter"><b id="count">0</b> / 6</span>
+        <div id="segments" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <nav>
+        <button id="reset" aria-label="重新开始" title="重新开始">
+          <svg
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2.65"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path d="M3 4v6h6M3.3 10a8.7 8.7 0 1 1 .9 6.4" />
+          </svg>
+        </button>
+        <button id="pause" aria-label="暂停" title="暂停">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <rect x="5" y="3" width="5" height="18" rx="2" />
+            <rect x="14" y="3" width="5" height="18" rx="2" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+    <div id="hint">
+      <svg
+        width="48"
+        height="32"
+        viewBox="0 0 48 32"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M7 4L2 9l5 5M2 9h8m31-5 5 5-5 5m5-5h-8" stroke="#ffda7b" />
+        <path
+          id="hand"
+          d="M21 29v-2l-7-9c-2-3 1-5 4-3l3 3V5a2.3 2.3 0 0 1 4.6 0v9-3a2.3 2.3 0 0 1 4.6 0v4-2a2 2 0 0 1 4 0v3a2 2 0 0 1 4 0v5c0 3-3 5-3 8Z"
+        /></svg
+      >按住来回拖动，锯开木头
+    </div>
+    <dialog class="panel" id="menu" aria-labelledby="title">
+      <svg width="80" height="80"><use href="#logo" /></svg>
+      <h2 id="title"></h2>
+      <p id="info"></p>
+      <button id="continue">继续</button>
+    </dialog>
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id),
+        scene = $('scene'),
+        screenCtx = scene.getContext('2d'),
+        backdrop = document.createElement('canvas');
+      const { sin, cos, PI, sqrt, abs, min, max } = Math,
+        TAU = 2 * PI;
+      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+      let c, w, h, dpr, scale, cx, cy, seed, ready = false, cachedForest = false;
+      function rand(a = 0, b = 1) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return a + ((b - a) * seed) / 4294967296;
+      }
+      const clamp = (x) => max(0, min(x, 1)),
+        ease = (x) => x * x * (3 - 2 * x);
+      function path(points, close = false) {
+        c.beginPath();
+        for (const [x, y] of points) c.lineTo(x, y);
+        if (close) c.closePath();
+      }
+      function poly(color, ...points) {
+        path(points, true);
+        c.fillStyle = color;
+        c.fill();
+      }
+      function line(color, width, ...points) {
+        path(points);
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.stroke();
+      }
+      function oval(color, x, y, a, b = a, rot = 0) {
+        c.beginPath();
+        c.ellipse(x, y, a, b, rot, 0, TAU);
+        c.fillStyle = color;
+        c.fill();
+      }
+      function rect(color, x, y, a, b) {
+        c.fillStyle = color;
+        c.fillRect(x, y, a, b);
+      }
+      function grad(x, y, u, v, ...colors) {
+        const g = c.createLinearGradient(x, y, u, v);
+        colors.forEach((col, i) => g.addColorStop(i / (colors.length - 1), col));
+        return g;
+      }
+      function glow(x, y, r, color, end) {
+        const g = c.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, color);
+        g.addColorStop(1, end);
+        oval(g, x, y, r);
+      }
+      function paintForest() {
+        forest();
+        glow(w * 0.33, cy - 145 * scale, 430 * scale, '#ffefa838', '#fff7cc00');
+      }
+      function resize(force = false) {
+        // Mobile WebViews can report a zero window size before their first layout.
+        const bounds = scene.getBoundingClientRect();
+        const width = Math.round(bounds.width), height = Math.round(bounds.height);
+        if (!screenCtx || width < 1 || height < 1) return;
+        const ratio = min(2, window.devicePixelRatio || 1, 3000 / max(width, height), sqrt(3200000 / (width * height)));
+        if (ready && !force && width === w && height === h && ratio === dpr) return;
+        w = width;
+        h = height;
+        dpr = ratio;
+        scale = min(w / 840, h / 808);
+        cx = w * 0.5;
+        cy = h * (w / h < 0.85 ? 0.53 : 0.49);
+        const pixelWidth = max(1, Math.round(w * dpr)), pixelHeight = max(1, Math.round(h * dpr));
+        if (scene.width !== pixelWidth) scene.width = pixelWidth;
+        if (scene.height !== pixelHeight) scene.height = pixelHeight;
+
+        // A lower-resolution forest softens distant detail without a self-blit or a full-size filter buffer.
+        const sceneryRatio = min(0.7, dpr);
+        backdrop.width = max(1, Math.round(w * sceneryRatio));
+        backdrop.height = max(1, Math.round(h * sceneryRatio));
+        c = backdrop.getContext('2d');
+        cachedForest = !!c;
+        if (cachedForest) {
+          c.setTransform(backdrop.width / w, 0, 0, backdrop.height / h, 0, 0);
+          paintForest();
+        }
+        c = screenCtx;
+        // Draw immediately: a preview or suspended tab can delay animation frames indefinitely.
+        draw(0);
+        ready = true;
+        document.body.classList.add('ready');
+      }
+      // Painted layers of the clearing are cached. World coordinates are relative to the log.
+      function pine(x, y, H, color, light) {
+        c.save();
+        c.translate(x, y);
+        c.scale(H, H);
+        rect(color, -0.017, -0.85, 0.034, 0.85);
+        for (let i = 0; i < 8; i++) {
+          const t = -1 + i * 0.093,
+            b = t + 0.21 + rand(0, 0.05),
+            r = 0.056 + i * 0.019;
+          for (const side of [-1, 1]) {
+            const a = side * r * rand(0.8, 1.12);
+            poly(
+              side > 0 ? color : light,
+              [0, t - 0.04],
+              [a * 0.52, t + 0.135],
+              [a * 0.49, t + 0.102],
+              [a * 0.79, b - 0.047],
+              [a * 0.77, b - 0.073],
+              [a, b],
+              [a * 0.59, b - 0.02],
+              [a * 0.68, b + 0.014],
+              [a * 0.17, b - 0.016],
+              [0, b + 0.01],
+              [-side * 0.006, b - 0.013],
+              [-side * 0.004, t]
+            );
+          }
+        }
+        c.restore();
+      }
+      function foliage(x, y, r, dark, light) {
+        oval(dark, x, y, r, r * 0.62);
+        for (let i = 0; i < 32; i++) {
+          const a = rand(PI, TAU),
+            k = rand(0.6, 1),
+            u = x + cos(a) * r * k,
+            v = y + sin(a) * r * 0.62 * k;
+          oval(i < 17 ? dark : light, u, v, rand(0.08, 0.28) * r, rand(0.065, 0.2) * r, rand(-0.9, 0.9));
+        }
+      }
+      function tree(x, y, b, side, B) {
+        c.save();
+        c.translate(x, y);
+        c.scale(side, 1);
+        const dark = '#264c43',
+          mid = '#426651',
+          bright = '#748451';
+        poly(
+          dark,
+          [-b * 1.5, 8],
+          [-b * 0.65, -b],
+          [-b, -970],
+          [b * 0.45, -970],
+          [b * 0.43, -b],
+          [b * 0.82, -b * 0.22],
+          [b * 1.55, 6]
+        );
+        poly(
+          mid,
+          [b * 0.1, 0],
+          [b * 0.19, -b],
+          [-b * 0.29, -970],
+          [b * 0.45, -970],
+          [b * 0.43, -b],
+          [b * 0.82, -b * 0.22],
+          [b * 1.55, 6]
+        );
+        poly(
+          bright,
+          [b * 0.38, -b * 3],
+          [b * 0.43, -b],
+          [b * 1.07, -b * 0.07],
+          [b * 0.47, -b * 0.49],
+          [b * 0.32, -b * 1.46]
+        );
+        for (let i = 0; i < 18; i++) {
+          let u = rand(-0.57, 0.34) * b,
+            v = rand(-810, -b);
+          poly('#102f3238', [u, v], [u + rand(2, 10), v - 58], [u - 4, v + rand(20, 85)]);
+        }
+        poly(
+          mid,
+          [0, -260],
+          [b * 1.8, -373],
+          [b * 2.4, -488],
+          [b * 1.96, -373],
+          [b * 2.74, -401],
+          [b * 1.64, -339],
+          [0, -207]
+        );
+        for (let i = 0; i < 6; i++)
+          foliage(
+            rand(0, 2.8) * b * min(1, B / 465),
+            rand(-620, -360),
+            rand(84, 148) * min(1, 0.48 + B / 1300),
+            '#215442',
+            '#2f6946'
+          );
+        c.restore();
+      }
+      function grass(x, y, size, color) {
+        for (let j = -2; j <= 2; j++) {
+          const v = rand(0.55, 1.35) * size,
+            u = j * rand(0.2, 0.65) * size;
+          poly(color, [x + j * size * 0.22, y], [x + u, y - v], [x + (j + 1) * size * 0.22, y - 1]);
+        }
+      }
+      function daisy(x, y, r) {
+        line('#568641', r * 0.25, [x - 2, y + r * 2], [x, y]);
+        for (let i = 0; i < 6; i++) {
+          const a = (i * PI) / 3;
+          oval('#fffcdc', x + cos(a) * r * 0.64, y + sin(a) * r * 0.53, r * 0.52, r * 0.32, a);
+        }
+        oval('#ffbd47', x, y, r * 0.43, r * 0.37);
+      }
+      function mushroom(x, y, r, angle) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(angle);
+        c.scale(r, r);
+        oval('#41523550', 0, 0, 1, 0.25);
+        oval('#ffe7b6', 0, -0.54, 0.36, 0.61);
+        oval('#ac6737', 0, -0.97, 0.98, 0.29);
+        c.beginPath();
+        c.moveTo(-1, -0.96);
+        c.bezierCurveTo(-0.82, -2.64, 0.76, -2.62, 1, -0.96);
+        c.quadraticCurveTo(0.1, -1.25, -1, -0.96);
+        c.fillStyle = grad(0, -2.2, 0, -1, '#ffab5f', '#f65735', '#be3923');
+        c.fill();
+        oval('#ffedd0', -0.4, -1.77, 0.18, 0.1, -0.52);
+        oval('#fff4e2', 0.28, -1.52, 0.16, 0.14);
+        oval('#fff4e2', -0.66, -1.31, 0.1, 0.08);
+        c.restore();
+      }
+      function forest() {
+        seed = 107;
+        const unit = max(h / 820, w / 1690),
+          B = w / 2 / unit,
+          T = cy / unit,
+          F = (h - cy) / unit,
+          horizon = (114 * scale) / unit;
+        c.save();
+        c.translate(cx, cy);
+        c.scale(unit, unit);
+        rect(grad(0, -T, 0, horizon, '#76cfcf', '#d4edd3', '#fff4c3'), -B, -T, 2 * B, T + F);
+        glow(-B * 0.44, -T * 0.6, 300, '#fffad7e0', '#fffacd00');
+        for (let i = 0; i < 13; i++) {
+          const x = rand(-B, B),
+            y = rand(-T * 0.8, -T * 0.36),
+            r = rand(40, 130);
+          oval('#fffde74a', x, y, r, r * 0.13);
+          oval('#fffde745', x - r * 0.25, y - r * 0.09, r * 0.52, r * 0.16);
+        }
+        for (let j = 0; j < 3; j++) {
+          const pts = [[-B, horizon + 10]];
+          for (let x = -B; x < B + 35; x += 34)
+            pts.push([x, -110 + 72 * j + sin(x * 0.013 + 3 * j) * 46 + cos(x * 0.008 + j) * 35 + rand(-10, 10)]);
+          poly(['#99cbbb', '#83beb1', '#689f8f'][j], ...pts, [B, horizon + 16]);
+          for (const [x, y] of pts.slice(1)) if (j) pine(x, y + 35, rand(46, 100), '#79b3a380', '#79b3a380');
+        }
+        for (let j = 0; j < 3; j++) {
+          for (let x = -B - 60; x < B + 70; x += rand(28, 70)) {
+            let H = rand(110, 240) + j * 30 + abs(x / B) * rand(10, 150);
+            pine(
+              x,
+              horizon - rand(6, 72),
+              H,
+              ['#86bd9f', '#519989', '#337a72'][j],
+              ['#92c39f', '#69aa88', '#448d74'][j]
+            );
+          }
+          rect(grad(0, -175, 0, horizon, '#efffc300', '#f4f6bd83'), -B, -175, 2 * B, horizon + 190);
+        }
+        for (let x = -B - 80; x < B + 90; x += 62) foliage(x, horizon + 12, rand(74, 122), '#5d9f64', '#8bc367');
+        rect(grad(0, horizon, 0, F, '#bdd970', '#9fca62', '#658f45'), -B, horizon, 2 * B, F - horizon + 4);
+        for (const side of [-1, 1]) {
+          tree(side * B * 0.81, horizon + 18, min(50, B * 0.09), -side, B);
+          tree(side * B * 0.98, horizon + 54, min(92, B * 0.14), -side, B);
+          for (let i = 0; i < 8; i++) {
+            const x = B * rand(0.53, 1.15) * side;
+            foliage(x, horizon + rand(-12, 55), rand(54, 125), '#397b4c', '#68a64e');
+          }
+        }
+        for (let j = 0; j < 4; j++) {
+          const x = -B * 0.75 + rand(-160, 160),
+            r = rand(24, 112);
+          poly(
+            grad(x, -T, 0, horizon + 220, '#fff6b514', '#fff6ae38', '#ffed9f00'),
+            [x, -T],
+            [x + r, -T],
+            [x + r * 2 + 440, horizon + 240],
+            [x + 390, horizon + 230]
+          );
+        }
+        for (let j = 0; j < 145; j++) {
+          const x = rand(-B, B),
+            y = rand(horizon + 5, F),
+            r = rand(10, 163);
+          oval(j % 3 ? '#f4ec8038' : '#316d441f', x, y, r, rand(1, 13), -0.05);
+        }
+        for (let i = 0; i < B * 0.43; i++) {
+          const x = rand(-B, B),
+            y = rand(horizon + 7, F + 15),
+            r = rand(3, 8) * (1 + (y - horizon) / F);
+          grass(x, y, r, ['#74ad4c', '#598f46', '#cbdf65', '#efe980'][i % 4]);
+          if (abs(x) > B * 0.52 && rand() < 0.12) daisy(x, y, r * 0.64);
+        }
+        for (const side of [-1, 1]) {
+          const u = side * B * 0.76,
+            v = horizon + (F - horizon) * (side === 1 ? 0.52 : 0.43);
+          if (side < 0) {
+            mushroom(u, v, 23, -0.24);
+            mushroom(u + 36, v + 8, 15, 0.15);
+          }
+          for (let j = 0; j < 6; j++) daisy(u + rand(-67, 70), v + rand(10, 66), rand(5, 12));
+          for (let j = 0; j < 10; j++)
+            foliage(side * rand(0.61, 1.18) * B, F + rand(20, 98), rand(58, 150), '#245d40', '#3a7c43');
+          for (let j = 0; j < 18; j++) {
+            const x = side * rand(0.47, 1.08) * B;
+            grass(x, F + rand(0, 45), rand(24, 74), '#194f3c');
+          }
+        }
+        const vignette = c.createRadialGradient(0, 0, 140, 0, 0, Math.hypot(B, F));
+        vignette.addColorStop(0, '#22564400');
+        vignette.addColorStop(0.75, '#15383508');
+        vignette.addColorStop(1, '#123d3660');
+        rect(vignette, -B, -T, 2 * B, F + T + 2);
+        c.restore();
+      }
+      // Orthographic camera: x is the timber axis, y up, z across the saw horse.
+      const az = 0.59,
+        el = 0.33,
+        A = cos(az),
+        B = sin(az),
+        C = cos(el),
+        D = sin(el);
+      const P = (x, y, z) => [A * x - B * z, D * (B * x + A * z) - C * y];
+      const R = 116,
+        WIDTH = 54,
+        GOAL = 6,
+        LENGTH = 652;
+      const types = [
+        {
+          name: '松木',
+          bark: ['#ffbf67', '#d78036', '#a34e24', '#66321c', '#412219'],
+          sap: '#ffdf88',
+          heart: '#f3a75b',
+          ring: '#ae5827'
+        },
+        {
+          name: '樱桃木',
+          bark: ['#eeaa61', '#a95532', '#763225', '#49221d', '#341b18'],
+          sap: '#ffd398',
+          heart: '#e28058',
+          ring: '#993d29'
+        },
+        {
+          name: '白桦木',
+          bark: ['#fff8dd', '#e2c793', '#be9c70', '#856348', '#4a3430'],
+          sap: '#fff0b8',
+          heart: '#eeb875',
+          ring: '#bc783a'
+        }
+      ];
+      let level = 0,
+        wood = types[0],
+        count = 0,
+        progress = 0,
+        phase = 'playing',
+        timer = 0,
+        clock = 0,
+        stroke = 0,
+        velocity = 0,
+        lastMove = -1;
+      let paused = false,
+        particles = [],
+        pointer = null,
+        keyboard = false;
+      function shadow(x, y, rx, ry, alpha) {
+        c.save();
+        c.translate(x, y);
+        c.scale(rx, ry);
+        let g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+        g.addColorStop(0, `rgba(31,45,21,${alpha})`);
+        g.addColorStop(0.65, `rgba(31,45,21,${alpha * 0.65})`);
+        g.addColorStop(1, '#23301100');
+        oval(g, 0, 0, 1);
+        c.restore();
+      }
+      function beam(x, side) {
+        // Project the two visible faces and the sawn top of a slanted support.
+        const point = (s, t, k) =>
+          P(x + 20 * s, -24 - 222 * t + 16 * k * (1 - t), side * (184 - 323 * t - 12 * k * (1 - t) - 34 * k * t));
+        const a = point(-1, 0, 1),
+          b = point(1, 0, 1),
+          e = point(1, 1, 1),
+          f = point(1, 0, -1),
+          g = point(1, 1, -1),
+          i = point(-1, 0, -1),
+          j = point(-1, 1, -1);
+        const faceColor = side === 1 ? ['#a35427', '#6c301a', '#9c5026'] : ['#773e21', '#4c291a', '#864423'];
+        const front = (u, t) => point(u, t, -side);
+        poly(grad(...a, ...j, ...faceColor), front(-1, 0), front(1, 0), front(1, 1), front(-1, 1));
+        for (let n = 0; n < 10; n++) {
+          const u = rand(-1, 0.9),
+            t = rand(0, 0.94),
+            k = -side;
+          poly(
+            n % 2 ? '#50211272' : '#ffc07538',
+            point(u, t, k),
+            point(u + 0.14, min(1, t + 0.11), k),
+            point(u, min(1, t + 0.41), k)
+          );
+        }
+        poly(grad(...b, ...e, '#854322', '#421e14', '#753716'), b, e, g, f);
+        poly('#e69c58', a, b, f, i);
+        line('#ffe496', 2, a, b, f);
+        line('#ffc47282', 2, front(-1, 0), front(-1, 1));
+        for (let n = 0; n < 6; n++) {
+          const t = rand(0.01, 0.8),
+            k = rand(-0.84, 0.77);
+          poly(
+            n % 2 ? '#e7804733' : '#3e170f49',
+            point(1, t, k),
+            point(1, t + 0.09, k - 0.11),
+            point(1, min(1, t + 0.35), k + 0.12)
+          );
+        }
+        for (let n = 0; n < 3; n++) {
+          const u = n * 0.54 - 0.9;
+          line('#b3643277', 1.6, point(u, 0, 1), point(u + 0.2, 0, 0.3), point(u + 0.1, 0, -1));
+        }
+      }
+      function stand() {
+        seed = 32;
+        shadow(0, 233, 386, 107, 0.44);
+        shadow(20, 223, 308, 72, 0.3);
+        for (const x of [-86, 86]) {
+          for (const s of [-1, 1]) shadow(...P(x + s * 20, -246, -139 * s), 66, 21, 0.76);
+          beam(x - 20, -1);
+        }
+        const q = (x, y, z) => P(x, y - 191, z);
+        poly('#744222', q(-146, -14, 19), q(-146, 14, 19), q(146, 14, 19), q(146, -14, 19));
+        poly('#db9150', q(-146, 14, 19), q(-146, 14, -19), q(146, 14, -19), q(146, 14, 19));
+        poly('#a96333', q(146, -14, 19), q(146, 14, 19), q(146, 14, -19), q(146, -14, -19));
+        for (let i = 0; i < 68; i++) {
+          let x = rand(-270, 260),
+            y = rand(220, 305);
+          if (abs(x) < 135) continue;
+          const s = rand(2, 9);
+          poly(i % 3 ? '#f4c16c' : '#ab5722', [x, y], [x + s, y + 3], [x + s * 1.5, y], [x + 2, y - s * 0.45]);
+        }
+      }
+      const topAngle = -Math.atan2(D, A * C),
+        N = 24;
+      const surface = (x, t, r = R) => P(x, r * cos(t), r * sin(t));
+      const rib = (t) => R + 1.9 * sin(t * 11) + 1.6 * cos(t * 7) + 1.15 * cos(t * 19);
+      function face(x, id) {
+        c.save();
+        const [u, v] = P(x, 0, 0);
+        c.transform(B, -A * D, 0, C, u, v);
+        seed = 513 + level * 9;
+        function ring(r, k = 1, off = 0) {
+          const pts = [];
+          for (let i = 0; i < 96; i++) {
+            const a = (i / 96) * TAU,
+              b =
+                r +
+                k *
+                  (2.2 * sin(3 * a + 0.045 * r) +
+                    1.45 * cos(5 * a + 0.02 * r) +
+                    0.78 * sin(a * 13 + id * 0.25) +
+                    0.66 * sin(a * 7));
+            pts.push([b * cos(a) + off, b * sin(a) + off * 0.36]);
+          }
+          path(pts, true);
+        }
+        function fill(color) {
+          c.fillStyle = color;
+          c.fill();
+        }
+        function outline(color, size) {
+          c.strokeStyle = color;
+          c.lineWidth = size;
+          c.stroke();
+        }
+        oval(wood.bark[3], 0, 0, R);
+        ring(R - 2, 0.85);
+        fill(grad(0, -R, 0, R, wood.bark[1], wood.bark[3], wood.bark[2]));
+        for (let i = 0; i < 2 * N; i++) {
+          const a = (i * PI) / N;
+          line(
+            i % 2 ? '#5024188a' : '#ffbf5a96',
+            rand(1, 3),
+            [cos(a) * 99, sin(a) * 99],
+            [cos(a + 0.018) * 115, sin(a + 0.018) * 115]
+          );
+        }
+        ring(107, 0.55);
+        fill(grad(-80, -95, 50, 117, '#ffedb3', wood.sap, '#e79547'));
+        outline('#ffda88', 2.3);
+        ring(94, 0.8, -1);
+        fill(grad(-18, -86, 56, 114, wood.sap, wood.heart, wood.sap));
+        const offset = -10 + sin(id * 0.42) * 4;
+        for (let i = 0; i < 14; i++) {
+          const r = 7.3 + i * 6.91 + sin(i * 4) * 1.8;
+          ring(r, min(1, r / 25), (1 - r / 104) * offset);
+          c.globalAlpha = i % 3 === 1 ? 0.53 : 0.32;
+          outline(wood.ring, rand(1.7, 4.6));
+          c.globalAlpha = 0.4;
+          ring(r + 2.1, min(1, r / 25), (1 - r / 104) * offset);
+          outline('#fff8bc', 1.65);
+        }
+        c.globalAlpha = 1;
+        oval(wood.ring, offset, offset * 0.36, 3, 4);
+        for (let j = 0; j < 8; j++) {
+          c.save();
+          c.rotate(j * 0.82 + sin(j) * 0.53 + 0.07 * id);
+          const k = j % 3 === 0 ? rand(56, 79) : rand(85, 99);
+          poly('#783414c7', [107, -2], [91, -1], [k, 6], [91, 2], [107, 2]);
+          c.restore();
+        }
+        c.restore();
+      }
+      // Bark strips wrap the visible half-cylinder. Grain is anchored to the original log, not each cut.
+      function trunk(left, right, start, id) {
+        const len = right - left,
+          corner = (x, t, k = 0) => surface(left + x, t, rib(t) + k);
+        const paint = grad(...surface(left, topAngle), ...surface(left, topAngle + PI), ...wood.bark);
+        c.save();
+        const outline = [];
+        for (let i = 0; i <= N; i++) outline.push(corner(0, topAngle + (PI * i) / N));
+        for (let i = N; i >= 0; i--) outline.push(corner(len, topAngle + (PI * i) / N));
+        path(outline, true);
+        c.fillStyle = paint;
+        c.fill();
+        c.clip();
+        for (let i = 0; i < N; i++) {
+          seed = (i + 1) * 4575 + level * 120;
+          const base = topAngle + (i * PI) / N;
+          function pt(x, offset) {
+            const t = base + (offset + 0.18 * sin(x * 0.031 + i * 2) + 0.16 * cos(x * 0.013 - i)) * (PI / N);
+            return corner(x - start, t);
+          }
+          for (let x = -120 + rand(-120, 0); x < LENGTH;) {
+            const width = rand(100, 260),
+              depth = rand(0.8, 1.55);
+            if (x + width >= start && x <= start + len) {
+              const points = [
+                [0, 0.24],
+                [0.08, 0.01],
+                [0.53, -0.08],
+                [0.94, 0.1],
+                [1, 0.52],
+                [0.9, depth],
+                [0.12, depth]
+              ];
+              poly(i % 3 === 1 ? '#471a0b25' : '#ffbd5524', ...points.map(([a, b]) => pt(x + a * width, b)));
+              poly(
+                '#481e108c',
+                pt(x, 0.45),
+                pt(x + 0.05 * width, 0.04),
+                pt(x + 0.5 * width, -0.18),
+                pt(x + width, 0.07),
+                pt(x + 0.32 * width, 0.15),
+                pt(x + 0.08 * width, 0.26),
+                pt(x - 0.05 * width, 0.96)
+              );
+              poly(
+                i < 11 ? '#ffdf8e8f' : '#f99f4852',
+                pt(x + 0.05 * width, 0.59),
+                pt(x + 0.13 * width, 0.21),
+                pt(x + 0.63 * width, 0.15),
+                pt(x + 0.22 * width, 0.38)
+              );
+              poly(
+                '#431e0f68',
+                pt(x + 0.21 * width, 0.76),
+                pt(x + 0.65 * width, 0.52),
+                pt(x + 0.88 * width, 0.6),
+                pt(x + 0.54 * width, 0.68)
+              );
+            }
+            x += width;
+          }
+        }
+        for (const [a, t, r] of [
+          [92, 1.69, 14],
+          [251, 0.87, 16],
+          [408, 1.91, 23],
+          [512, 1.22, 8],
+          [187, 2.1, 9]
+        ]) {
+          if (a < start - r * 2 || a > start + len + r * 2) continue;
+          c.save();
+          c.translate(...corner(a - start, t));
+          c.rotate(0.21);
+          c.globalAlpha = 0.73;
+          for (let j = 5; j > 0; j--) {
+            const a = j * r * 0.4,
+              b = j * r * 0.17;
+            c.beginPath();
+            c.moveTo(-1.8 * a, -0.15 * b);
+            c.bezierCurveTo(-0.65 * a, 0, -0.45 * a, -1.57 * b, 0.57 * a, -0.95 * b);
+            c.bezierCurveTo(a, -0.82 * b, 1.2 * a, 0, 1.54 * a, 0.17 * b);
+            c.bezierCurveTo(0.89 * a, 0.1 * b, 0.37 * a, 1.31 * b, -0.48 * a, 0.92 * b);
+            c.quadraticCurveTo(-a, 0.73 * b, -1.8 * a, -0.15 * b);
+            c.fillStyle = ['#392014', '#813414', '#582613', '#ef9c48', '#683117'][j - 1];
+            c.fill();
+            c.translate(-r * 0.13, 0.05 * r);
+          }
+          c.restore();
+        }
+        c.restore();
+        face(right, id);
+      }
+      const slope = 0.072,
+        clearance = R * sqrt(1 + slope * slope);
+      function saw(x, p, travel, lift) {
+        const [u, v] = P(x, clearance * (1 - 2 * p) + lift, 0),
+          k = A * D + C * slope;
+        c.save();
+        c.transform(B, -k, 0, C, u + B * travel, v - k * travel);
+        // Serrated steel, with reflection bands and a rolled spine.
+        const blade = [
+          [-318, -49],
+          [276, -112],
+          [290, -10]
+        ];
+        for (let t = 286; t > -318; t -= 16) blade.push([t, -11], [t - 5, 1], [t - 15, -11]);
+        poly('#425359', ...blade.map(([a, b]) => [a - 3, b + 3]));
+        path(blade, true);
+        c.fillStyle = grad(0, -104, 0, 0, '#fcffff', '#b2c9d1', '#eff8f1', '#a5b4b9');
+        c.fill();
+        c.save();
+        c.clip();
+        for (const a of [-261, -67, -39, 117, 148])
+          poly('#ffffff65', [a, -126], [a + 18, -126], [a + 102, 6], [a + 58, 6]);
+        if (!reduce) {
+          const x = ((clock + 1.8) % 5) * 460 - 495;
+          if (x < 280) poly('#ffffff73', [x - 83, -110], [x - 44, -110], [x + 32, 0], [x, 0]);
+        }
+        line('#fffef5', 7, [-320, -47], [260, -109]);
+        line('#879da7', 3, [-320, -39], [260, -101]);
+        line('#f6fffe', 4, [-318, -13], [278, -13]);
+        c.restore();
+        oval('#526169', -290, -29, 8, 6);
+        oval('#dbe3db', -288, -28, 4, 3);
+        // The handle is an extruded frame. Its opening stays transparent over the trees.
+        function frame(a, b, fill) {
+          c.save();
+          c.translate(a, b);
+          c.beginPath();
+          c.moveTo(218, -100);
+          c.quadraticCurveTo(218, -126, 250, -128);
+          c.lineTo(389, -125);
+          c.quadraticCurveTo(434, -124, 433, -94);
+          c.lineTo(395, 6);
+          c.quadraticCurveTo(389, 24, 367, 24);
+          c.lineTo(334, 24);
+          c.quadraticCurveTo(308, 24, 313, 7);
+          c.lineTo(254, -1);
+          c.quadraticCurveTo(221, -1, 220, -22);
+          c.closePath();
+          c.moveTo(300, -82);
+          c.quadraticCurveTo(301, -93, 315, -93);
+          c.lineTo(361, -92);
+          c.quadraticCurveTo(377, -91, 372, -78);
+          c.lineTo(352, -33);
+          c.quadraticCurveTo(347, -25, 335, -27);
+          c.lineTo(307, -30);
+          c.quadraticCurveTo(293, -31, 295, -42);
+          c.closePath();
+          c.fillStyle = fill;
+          c.fill('evenodd');
+          c.restore();
+        }
+        frame(-20, -9, '#862e1e');
+        frame(-10, -5, '#ba3e22');
+        frame(0, 0, grad(270, -116, 391, 16, '#ff9945', '#ec5025', '#be3019'));
+        line('#ffd283', 5, [232, -113], [252, -121], [381, -118], [409, -113]);
+        line('#a92e17', 5, [297, -90], [309, -97], [361, -96], [375, -91]);
+        for (let j = 0; j < 4; j++) line('#952d1d80', 4, [403 - j * 5, -68 + j * 16], [418 - j * 5, -64 + j * 16]);
+        for (const v of [-91, -35]) {
+          oval('#9f321e', 258, v, 17, 13);
+          oval('#ffe490', 260, v, 13, 10);
+          oval('#ecaa40', 262, v + 1, 10, 7);
+          line('#85471f', 3, [257, v - 3], [266, v + 4]);
+        }
+        c.restore();
+      }
+      function seam(x, p) {
+        const point = (t) => surface(x, topAngle + t * PI, rib(topAngle + t * PI) + 1);
+        const pts = Array.from({ length: 51 }, (_, i) => point(i / 50));
+        c.save();
+        c.lineCap = 'round';
+        line('#4f240f85', 6, ...pts);
+        c.setLineDash([8, 9]);
+        line('#fffac5', 3, ...pts);
+        c.setLineDash([]);
+        if (p > 0) {
+          const end = clamp((Math.acos(1 - 2 * p) + Math.atan(slope) - topAngle) / PI);
+          line('#30170e', 6, ...pts.slice(0, Math.ceil(end * 50)), point(end));
+        }
+        c.restore();
+      }
+      function burst(x, y, amount, finish = false) {
+        if (reduce) return;
+        for (let j = 0; j < amount; j++) {
+          const a = Math.random() * 3.1 + 0.1,
+            v = (0.32 + Math.random()) * (finish ? 340 : 240);
+          particles.push({
+            x,
+            y,
+            vx: cos(a) * v,
+            vy: -sin(a) * v,
+            r: Math.random() * 7 + 2,
+            t: 0,
+            life: 0.35 + Math.random() * 0.5,
+            color: ['#ffdb82', '#fff3ab', '#d88737', '#ffe4a1'][j % 4]
+          });
+        }
+      }
+      function chips(dt) {
+        particles = particles.filter((q) => q.t < q.life);
+        for (const q of particles) {
+          q.t += dt;
+          q.x += q.vx * dt;
+          q.y += q.vy * dt;
+          q.vy += 890 * dt;
+          c.save();
+          c.translate(q.x, q.y);
+          c.rotate(q.t * q.vx * 0.08);
+          c.globalAlpha = clamp((q.life - q.t) * 5);
+          const a = q.r;
+          poly(q.color, [-a, 0], [a, -a * 0.65], [a * 0.7, a * 0.34], [-a * 0.42, a * 0.56]);
+          c.restore();
+        }
+      }
+      function motes() {
+        if (reduce) return;
+        for (let j = 0; j < 55; j++) {
+          const x = sin(j * 352) * w * 0.5 + sin(0.58 * clock + j) * 18,
+            y = ((j * 213 + clock * (8 + (j % 6))) % (h + 32)) - cy - 16;
+          c.globalAlpha = 0.35 + 0.3 * sin(clock * 1.6 + j);
+          oval('#fffacf', x, y, (j % 3) + 1);
+        }
+        c.globalAlpha = 1;
+        for (let j = 0; j < 6; j++) {
+          const t = clock * 0.57 + j * 6.49,
+            x = sin(j * 261) * w * 0.47 + cos(t) * 84,
+            y = ((t * 65) % (h + 108)) - cy - 52;
+          c.save();
+          c.translate(x, y);
+          c.rotate(sin(t) * 1.2);
+          c.scale(1, sin(2 * t));
+          poly('#99bb44', [-12, 0], [-3, -6], [6, -5], [13, 0], [0, 4], [-5, 4]);
+          poly('#538147', [-12, 0], [13, 0], [1, 5], [-5, 4]);
+          c.restore();
+        }
+      }
+      function draw(dt) {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        if (cachedForest) c.drawImage(backdrop, 0, 0, scene.width, scene.height);
+        else {
+          c.setTransform(dpr, 0, 0, dpr, 0, 0);
+          paintForest();
+        }
+        c.setTransform(dpr, 0, 0, dpr, cx * dpr, cy * dpr);
+        motes();
+        c.scale(scale, scale);
+        c.translate(-30 * clamp((1.45 - w / h) * 3), 0);
+        stand();
+        const falling = phase !== 'playing',
+          index = falling ? count - 1 : count,
+          len = LENGTH - WIDTH * index;
+        const shift = falling ? (ease(clamp((timer - 0.19) / 0.52)) * WIDTH) / 2 : 0;
+        const left = -len / 2 - 12 + shift,
+          right = left + len,
+          cut = right - WIDTH;
+        const wobble = reduce ? 0 : velocity * sin(clock * 91) * 1.4;
+        c.translate(0, wobble);
+        trunk(left, cut, 0, index + 1);
+        c.translate(0, -wobble);
+        seed = 64;
+        for (const x of [-86, 86]) {
+          beam(x + 20, 1);
+          const [u, v] = P(x + 42, -151, 3);
+          oval('#4a291b', u - 2, v + 2, 9, 12, 0.33);
+          oval('#f5bf73', u, v, 7, 10, 0.33);
+          oval('#915626', u, v, 4.5, 6.2, 0.33);
+        }
+        for (const x of [-86, 86]) {
+          for (const s of [-1, 1]) {
+            const [u, v] = P(x + s * 20, -246, -139 * s);
+            grass(u - 17, v + 9, 9, '#668a3d');
+            grass(u - 11, v + 10, 7, '#a4c455');
+          }
+        }
+        c.translate(0, wobble);
+        const travel = stroke * 58 - 49,
+          lift = falling
+            ? ease(clamp(timer / 0.45)) * (clearance * 2 + 32) - ease(clamp((timer - 0.45) / 0.27)) * 32
+            : 0;
+        if (!falling || count < GOAL) {
+          saw(cut - 2 * shift, progress, travel, lift + (progress === 0 && !reduce ? 2 + 2 * sin(clock * 2) : 0));
+        }
+        if (!falling) {
+          trunk(cut, right, len - WIDTH, index);
+          seam(cut, progress);
+        } else {
+          const t = timer,
+            [x, y] = P(right - shift, 0, 0);
+          c.save();
+          c.globalAlpha = clamp((0.68 - t) * 5);
+          c.translate(x + t * 228, y - t * 141 + t * t * 970);
+          c.rotate(t * 2.5);
+          c.translate(-x, -y);
+          trunk(cut - shift, right - shift, len - WIDTH, index);
+          c.restore();
+          c.save();
+          c.globalAlpha = clamp((0.75 - t) * 4);
+          c.font = '1000 46px ui-rounded,system-ui';
+          c.lineWidth = 6;
+          c.lineJoin = 'round';
+          c.strokeStyle = '#98511c';
+          c.fillStyle = '#fff9c3';
+          c.strokeText('+1', x + 62, y - 80 - t * 100);
+          c.fillText('+1', x + 62, y - 80 - t * 100);
+          c.restore();
+        }
+        chips(dt);
+      }
+      function update() {
+        if ($('count').textContent !== String(count)) $('count').textContent = count;
+        if ($('wood').textContent !== wood.name) $('wood').textContent = wood.name;
+        [...$('segments').children].forEach((el, i) => el.classList.toggle('filled', i < count));
+        $('hint').classList.toggle('gone', !!count || progress > 0.035);
+      }
+      function cutBy(distance, direction) {
+        if (phase !== 'playing' || paused || distance <= 0) return;
+        progress = clamp(progress + min(distance, 370) / 370);
+        stroke = max(-1, min(1, stroke + (direction * distance) / 73));
+        velocity = 1;
+        lastMove = clock;
+        const x = (LENGTH - WIDTH * count) / 2 - 12 - WIDTH,
+          a = Math.acos(1 - 2 * progress) + Math.atan(slope);
+        burst(...surface(x, a), min(14, Math.ceil(distance / 5)));
+        if (progress >= 1) {
+          phase = 'falling';
+          timer = 0;
+          count++;
+          burst(...P(x, 8, 90), 38, true);
+        }
+        update();
+      }
+      function release() {
+        pointer = null;
+        keyboard = false;
+      }
+      function openMenu(finished) {
+        paused = true;
+        release();
+        $('title').textContent = finished ? '这一段切好了！' : '小憩一下';
+        $('info').textContent = `${wood.name} · 已切 ${count} / ${GOAL} 片`;
+        $('continue').textContent = finished ? `下一段 · ${types[(level + 1) % types.length].name}` : '继续锯木';
+        if ($('menu').showModal) $('menu').showModal();
+        else $('menu').setAttribute('open', '');
+      }
+      function reset(next) {
+        release();
+        level = next ? level + 1 : 0;
+        wood = types[level % types.length];
+        count = 0;
+        progress = 0;
+        phase = 'playing';
+        particles = [];
+        stroke = 0;
+        velocity = 0;
+        paused = false;
+        timer = 0;
+        update();
+      }
+      function resume() {
+        if ($('menu').close) $('menu').close();
+        else $('menu').removeAttribute('open');
+        if (phase === 'finished') reset(true);
+        else paused = false;
+        $('continue').blur();
+        $('pause').blur();
+      }
+      $('pause').onclick = () => openMenu(false);
+      $('reset').onclick = () => {
+        reset(false);
+        $('reset').blur();
+      };
+      $('continue').onclick = resume;
+      $('menu').oncancel = (e) => {
+        e.preventDefault();
+        resume();
+      };
+      function beginDrag(e, id) {
+        if (!ready || paused || pointer) return;
+        pointer = { id, x: e.clientX, y: e.clientY };
+      }
+      function moveDrag(e, id) {
+        if (!pointer || pointer.id !== id) return;
+        const dx = e.clientX - pointer.x,
+          dy = e.clientY - pointer.y,
+          d = Math.hypot(dx, dy);
+        if (d < 1) return;
+        cutBy(d / max(scale, 0.52), Math.sign(abs(dx) > abs(dy) ? dx : -dy));
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+      }
+      function endDrag(id) {
+        if (pointer && pointer.id === id) pointer = null;
+      }
+      if (window.PointerEvent) {
+        scene.onpointerdown = (e) => {
+          if (e.button === 0) beginDrag(e, e.pointerId);
+        };
+        window.addEventListener('pointermove', (e) => moveDrag(e, e.pointerId));
+        window.addEventListener('pointerup', (e) => endDrag(e.pointerId));
+        window.addEventListener('pointercancel', (e) => endDrag(e.pointerId));
+      } else {
+        // Older embedded browsers expose Touch Events but no pointer capture.
+        const onTouches = (fn) => (e) => {
+          if (e.cancelable) e.preventDefault();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            const touch = e.changedTouches[i];
+            fn(touch, touch.identifier);
+          }
+        };
+        scene.addEventListener('touchstart', onTouches(beginDrag), { passive: false });
+        scene.addEventListener('touchmove', onTouches(moveDrag), { passive: false });
+        scene.addEventListener('touchend', onTouches((_, id) => endDrag(id)));
+        scene.addEventListener('touchcancel', onTouches((_, id) => endDrag(id)));
+        scene.onmousedown = (e) => { if (e.button === 0) beginDrag(e, 'mouse'); };
+        window.addEventListener('mousemove', (e) => moveDrag(e, 'mouse'));
+        window.addEventListener('mouseup', () => endDrag('mouse'));
+      }
+      window.addEventListener('blur', release);
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && !paused && e.target.tagName !== 'BUTTON') {
+          e.preventDefault();
+          if (!e.repeat) keyboard = true;
+        }
+        if (e.code === 'Escape' && !e.repeat && !paused) {
+          e.preventDefault();
+          openMenu(false);
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') keyboard = false;
+      });
+      const onLayout = () => resize();
+      const onRestore = () => resize(true);
+      window.addEventListener('resize', onLayout);
+      window.addEventListener('orientationchange', onLayout);
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', onLayout);
+      if (window.ResizeObserver) new ResizeObserver(onLayout).observe(scene);
+      window.addEventListener('pageshow', (e) => resize(e.persisted));
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) release();
+        else onRestore();
+      });
+      scene.addEventListener('contextrestored', onRestore);
+      backdrop.addEventListener('contextrestored', onRestore);
+      let last = 0,
+        lastPaint = 0;
+      function frame(ms) {
+        const dt = min((ms - last) / 1000, 0.05);
+        last = ms;
+        if (!ready) resize();
+        if (ready && !paused) {
+          clock += dt;
+          if (keyboard) cutBy(275 * dt, Math.sign(cos(clock * 9)));
+          if (clock - lastMove > 0.08) velocity = max(0, velocity - dt * 6);
+          if (phase === 'falling') {
+            timer += dt;
+            stroke *= max(0, 1 - 8 * dt);
+            if (timer >= 0.72) {
+              if (count === GOAL) {
+                phase = 'finished';
+                openMenu(true);
+              } else {
+                phase = 'playing';
+                progress = 0;
+              }
+            }
+          }
+          const idle = !velocity && !pointer && !particles.length && !keyboard && phase === 'playing';
+          if (!paused && (!idle || ms - lastPaint >= 32)) {
+            draw(dt);
+            lastPaint = ms;
+          }
+        }
+        requestAnimationFrame(frame);
+      }
+      resize();
+      update();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
