@@ -938,6 +938,7 @@
         timer = 0,
         clock = 0,
         stroke = 0,
+        strokeDir = 1,
         velocity = 0,
         lastMove = -1,
         hitstop = 0,
@@ -977,38 +978,175 @@
         const side = n % 2 === 0 ? 1 : -1;
         const layer = Math.floor(n / 8);
         const slot = (n % 8) / 2;
-        const x = side * (162 + (slot % 4) * 44 + (Math.random() - 0.5) * 18);
-        const y = 278 + (slot % 2) * 20 - layer * 13 + (Math.random() - 0.5) * 6;
-        const r = 24 + Math.random() * 5;
-        const rot = (Math.random() - 0.5) * 0.45;
-        pile.push({ x, y, r, rot, wood: wObj, bounce: 1 });
+        const x = side * (158 + (slot % 4) * 46 + (Math.random() - 0.5) * 26);
+        const y = 276 + (slot % 2) * 22 - layer * 14 + (Math.random() - 0.5) * 9;
+        const r = 26 + Math.random() * 6;
+        const rot = (Math.random() - 0.5) * 0.34;
+        pile.push({
+          x,
+          y,
+          r,
+          h: r * (0.42 + Math.random() * 0.08),
+          squash: 0.41 + Math.random() * 0.05,
+          rot,
+          wood: wObj,
+          bounce: 1,
+          seed: Math.floor(Math.random() * 10000),
+          pithX: (Math.random() - 0.5) * 5,
+          pithY: (Math.random() - 0.5) * 2.2,
+          crack: Math.random() < 0.55 ? rand(0, TAU) : -1
+        });
         if (pile.length > 28) pile.shift();
       }
+      function sliceContour(r, squash, sSeed, dy = 0, k = 1) {
+        const pts = [];
+        for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * TAU;
+          const bump =
+            k *
+            (0.9 * sin(3 * a + sSeed * 0.13) +
+              0.65 * cos(5 * a + sSeed * 0.07) +
+              0.38 * sin(7 * a + sSeed * 0.21));
+          const rad = r + bump;
+          pts.push([rad * cos(a), rad * squash * sin(a) + dy]);
+        }
+        return pts;
+      }
       function drawPile(dt) {
+        const ordered = pile.slice().sort((a, b) => a.y - b.y);
         for (const s of pile) {
           if (s.bounce > 0) s.bounce = max(0, s.bounce - dt * 5.2);
-          const hop = sin(s.bounce * PI) * 12 * s.bounce;
+        }
+        for (const s of ordered) {
+          const hop = sin(s.bounce * PI) * 14 * s.bounce;
           const sw = s.wood;
+          const r = s.r;
+          const sq = s.squash;
+          const h = s.h;
+          const ry = r * sq;
           c.save();
-          c.translate(s.x, s.y - hop);
+          c.translate(s.x, s.y);
+          // Grounded cast shadow offset slightly toward bottom-right to match forest light.
+          c.save();
+          c.translate(5 + hop * 0.25, h + hop * 0.55);
           c.rotate(s.rot);
-          oval('#1d331740', 0, s.r * 0.42 + hop * 0.6, s.r * 1.08, s.r * 0.34);
-          // Disc side rim + top cut face.
-          oval(sw.bark[3], 0, 5, s.r, s.r * 0.46);
-          oval(sw.bark[1], 0, 0, s.r, s.r * 0.44);
-          oval(sw.sap, 0, 0, s.r * 0.85, s.r * 0.36);
-          oval(sw.heart, 0, 0, s.r * 0.66, s.r * 0.27);
-          if (sw.hollow) {
-            oval('#2c3d22', 0, 0, s.r * 0.42, s.r * 0.17);
-            oval('#182414', 0, 0, s.r * 0.28, s.r * 0.11);
-          } else {
-            c.strokeStyle = sw.ring;
-            c.globalAlpha = 0.42;
-            c.lineWidth = 1.6;
+          const shadowScale = 1 - hop * 0.012;
+          c.globalAlpha = 0.28 * (1 - hop * 0.025);
+          oval('#162a11', 0, 2, r * 1.12 * shadowScale, ry * 1.1 * shadowScale);
+          c.globalAlpha = 0.36 * (1 - hop * 0.03);
+          oval('#1a2b13', -1, 0, r * 0.96 * shadowScale, ry * 0.92 * shadowScale);
+          c.restore();
+
+          c.translate(0, -hop);
+          c.rotate(s.rot);
+
+          // 3D cylindrical bark side wall connecting lower rim to top rim.
+          const topPts = sliceContour(r, sq, s.seed, 0, 1);
+          const botPts = sliceContour(r, sq, s.seed, h, 1);
+          c.beginPath();
+          c.moveTo(topPts[0][0], topPts[0][1]);
+          for (let i = 1; i <= 18; i++) c.lineTo(topPts[i][0], topPts[i][1]);
+          for (let i = 18; i >= 0; i--) c.lineTo(botPts[i][0], botPts[i][1]);
+          c.closePath();
+          c.fillStyle = grad(-r, 0, r, 0, sw.bark[1], sw.bark[2], sw.bark[3], sw.bark[4]);
+          c.fill();
+
+          // Bark fissure lines wrapped along the curved cylinder edge.
+          c.save();
+          c.clip();
+          for (let i = 0; i < 9; i++) {
+            const u = -0.88 + i * 0.22 + sin(s.seed + i * 2.1) * 0.06;
+            const bx = u * r;
+            const curveY = sqrt(max(0, 1 - u * u)) * ry;
+            c.strokeStyle = i % 2 ? '#2b130a6e' : '#ffcf7a38';
+            c.lineWidth = i % 3 === 0 ? 1.8 : 1.1;
             c.beginPath();
-            c.ellipse(0, 0, s.r * 0.42, s.r * 0.17, 0, 0, TAU);
+            c.moveTo(bx, curveY - 1);
+            c.lineTo(bx + sin(s.seed + i) * 1.4, curveY + h + 1);
             c.stroke();
+          }
+          // Subtle bottom ambient shadow along lower edge of the cylinder wall.
+          c.beginPath();
+          c.moveTo(botPts[0][0], botPts[0][1]);
+          for (let i = 1; i <= 18; i++) c.lineTo(botPts[i][0], botPts[i][1]);
+          c.strokeStyle = '#1f0e0880';
+          c.lineWidth = 2;
+          c.stroke();
+          c.restore();
+
+          // Outer bark rim on top cut face.
+          path(topPts, true);
+          c.fillStyle = grad(-r, -ry, r, ry, sw.bark[0], sw.bark[2], sw.bark[3]);
+          c.fill();
+
+          // Sapwood face with warm top-left sunlight gradient.
+          const sapPts = sliceContour(r * 0.9, sq, s.seed + 3, 0, 0.72);
+          path(sapPts, true);
+          c.fillStyle = grad(-r * 0.65, -ry * 0.75, r * 0.55, ry * 0.85, '#fff0bf', sw.sap, sw.heart);
+          c.fill();
+          c.strokeStyle = '#ffebad99';
+          c.lineWidth = 1.1;
+          c.stroke();
+
+          // Heartwood inner region.
+          const heartPts = sliceContour(r * 0.72, sq, s.seed + 7, 0, 0.6);
+          path(heartPts, true);
+          c.fillStyle = grad(-r * 0.35, -ry * 0.4, r * 0.45, ry * 0.5, sw.sap, sw.heart, sw.heart);
+          c.fill();
+
+          if (sw.hollow) {
+            const rimPts = sliceContour(r * 0.54, sq, s.seed + 11, 0, 0.35);
+            path(rimPts, true);
+            c.fillStyle = grad(-r * 0.25, -ry * 0.35, r * 0.25, ry * 0.35, '#596d3b', '#2b3c20', '#182413');
+            c.fill();
+            c.strokeStyle = '#cdd990cc';
+            c.lineWidth = 1.4;
+            c.stroke();
+            const holePts = sliceContour(r * 0.38, sq, s.seed + 13, 0.6, 0.25);
+            path(holePts, true);
+            c.fillStyle = '#172312';
+            c.fill();
+          } else {
+            // Multiple concentric growth rings slightly offset around the pith.
+            for (let i = 0; i < 4; i++) {
+              const frac = 0.2 + i * 0.16;
+              const ox = (1 - frac) * s.pithX;
+              const oy = (1 - frac) * s.pithY;
+              const ringPts = sliceContour(r * frac, sq, s.seed + i * 5, oy, 0.42);
+              c.save();
+              c.translate(ox, 0);
+              path(ringPts, true);
+              c.strokeStyle = sw.ring;
+              c.globalAlpha = i % 2 ? 0.5 : 0.32;
+              c.lineWidth = i === 2 ? 1.55 : 1.05;
+              c.stroke();
+              c.restore();
+            }
             c.globalAlpha = 1;
+            oval(sw.ring, s.pithX, s.pithY, 1.9, 1.1);
+            // Occasional radial drying check / crack.
+            if (s.crack >= 0) {
+              const ca = s.crack;
+              c.strokeStyle = '#5f2912b3';
+              c.lineWidth = 1.25;
+              c.beginPath();
+              c.moveTo(cos(ca) * r * 0.88, sin(ca) * ry * 0.88);
+              c.lineTo(cos(ca) * r * 0.36 + s.pithX * 0.4, sin(ca) * ry * 0.36 + s.pithY * 0.4);
+              c.stroke();
+            }
+            // Subtle sawn grain sheen across the fresh face.
+            c.save();
+            path(sapPts, true);
+            c.clip();
+            c.strokeStyle = '#fff9d82e';
+            c.lineWidth = 1;
+            for (let g = -r; g < r; g += 6) {
+              c.beginPath();
+              c.moveTo(g - 4, -ry);
+              c.lineTo(g + 6, ry);
+              c.stroke();
+            }
+            c.restore();
           }
           c.restore();
         }
@@ -1471,11 +1609,14 @@
       }
       const slope = 0.072,
         clearance = R * sqrt(1 + slope * slope);
-      function saw(x, p, travel, lift) {
+      function saw(x, p, travel, lift, tilt = 0) {
         const [u, v] = P(x, clearance * (1 - 2 * p) + lift, 0),
           k = A * D + C * slope;
         c.save();
-        c.transform(B, -k, 0, C, u + B * travel, v - k * travel);
+        // Pivot around the active kerf point so push/pull strokes rock the saw naturally.
+        c.translate(u, v);
+        if (tilt) c.rotate(tilt);
+        c.transform(B, -k, 0, C, B * travel, -k * travel);
         // Serrated steel, with reflection bands and a rolled spine.
         const blade = [
           [-318, -49],
@@ -1555,23 +1696,39 @@
         c.setLineDash([]);
         if (p > 0) {
           const end = clamp((Math.acos(1 - 2 * p) + Math.atan(slope) - topAngle) / PI);
-          line('#30170e', 6, ...pts.slice(0, Math.ceil(end * 50)), point(end));
+          const cutPts = [...pts.slice(0, Math.ceil(end * 50)), point(end)];
+          line('#3b1c0eb0', 8.5, ...cutPts);
+          line('#1e0d06', 4.5, ...cutPts);
+          c.save();
+          c.translate(-2.2, 0);
+          c.globalAlpha = 0.52;
+          line(wood.sap, 2.2, ...cutPts);
+          c.restore();
+          // Fresh sawdust gathering right where the blade teeth enter the kerf.
+          const [ex, ey] = point(end);
+          c.save();
+          c.globalAlpha = 0.85;
+          oval(wood.chips[0], ex - 3, ey + 1, 5.2, 2.6, 0.2);
+          oval(wood.chips[1], ex + 2.5, ey - 1, 3.8, 2.1, -0.3);
+          oval(wood.chips[2], ex - 0.5, ey + 3, 3.2, 1.8, 0.4);
+          c.restore();
         }
         c.restore();
       }
-      function burst(x, y, amount, finish = false) {
+      function burst(x, y, amount, finish = false, dir = 0) {
         if (reduce) return;
         for (let j = 0; j < amount; j++) {
-          const a = Math.random() * 3.1 + 0.1,
-            v = (0.32 + Math.random()) * (finish ? 340 : 240);
+          const bias = dir ? dir * 0.42 : 0;
+          const a = Math.random() * 2.5 + 0.32 + bias,
+            v = (0.34 + Math.random()) * (finish ? 360 : 265);
           particles.push({
             x,
             y,
-            vx: cos(a) * v,
+            vx: cos(a) * v + dir * (finish ? 40 : 55),
             vy: -sin(a) * v,
-            r: Math.random() * 7 + 2,
+            r: j % 3 === 0 ? Math.random() * 3.2 + 1.4 : Math.random() * 7 + 2.2,
             t: 0,
-            life: 0.35 + Math.random() * 0.5,
+            life: 0.36 + Math.random() * 0.52,
             color: wood.chips[j % wood.chips.length]
           });
         }
@@ -1661,7 +1818,9 @@
         }
         drawPile(dt);
         c.translate(0, wobble);
-        const travel = stroke * 58 - 49,
+        const travel = stroke * 108 - 76,
+          rock = reduce ? 0 : stroke * 0.052 + velocity * strokeDir * 0.018 * sin(clock * 46),
+          bite = reduce ? 0 : velocity * abs(sin(clock * 64)) * 2.2,
           lift = falling
             ? ease(clamp(timer / 0.45)) * (clearance * 2 + 32) - ease(clamp((timer - 0.45) / 0.27)) * 32
             : entering
@@ -1672,7 +1831,8 @@
             cut - 2 * shift - enterX,
             entering ? 0 : progress,
             travel,
-            lift + (progress === 0 && !reduce && phase === 'playing' ? 2 + 2 * sin(clock * 2) : 0)
+            lift + bite + (progress === 0 && !reduce && phase === 'playing' && !velocity ? 2 + 2 * sin(clock * 2) : 0),
+            falling || entering ? 0 : rock
           );
         }
         if (phase === 'playing' || entering) {
@@ -1726,12 +1886,13 @@
         const eff = distance * (1 - tension * 0.22);
         const cutDist = wood.cutDist || 370;
         progress = clamp(progress + min(eff, cutDist) / cutDist);
-        stroke = max(-1, min(1, stroke + (direction * distance) / 73));
+        strokeDir = direction || strokeDir;
+        stroke = max(-1, min(1, stroke + (direction * distance) / 52));
         velocity = 1;
         lastMove = clock;
         const x = (LENGTH - WIDTH * count) / 2 - 12 - WIDTH,
           a = Math.acos(1 - 2 * progress) + Math.atan(slope);
-        burst(...surface(x, a), min(14, Math.ceil(distance / 5)));
+        burst(...surface(x, a), min(16, Math.ceil(distance / 4.2)), false, direction);
         if (progress >= 1) {
           phase = 'falling';
           timer = 0;
@@ -1740,7 +1901,7 @@
           saveTotal();
           hitstop = reduce ? 0 : 0.045;
           kick = 1;
-          burst(...P(x, 8, 90), 42, true);
+          burst(...P(x, 8, 90), 42, true, direction);
           sound.snap(wood);
           vibrate(18);
         } else {
@@ -1893,7 +2054,7 @@
             return;
           }
           if (kick > 0) kick = max(0, kick - dt * 6.5);
-          if (keyboard && phase === 'playing') cutBy(275 * dt, Math.sign(cos(clock * 9)));
+          if (keyboard && phase === 'playing') cutBy(310 * dt, Math.sign(cos(clock * 6.8)));
           if (clock - lastMove > 0.08) {
             velocity = max(0, velocity - dt * 6);
             sound.stop();
