@@ -203,6 +203,41 @@
           inset 0 -2px 0 #478a42,
           inset 0 2px 0 #99d56b;
       }
+      #total-label {
+        grid-column: span 2;
+        text-align: center;
+        font-size: 11px;
+        font-weight: 700;
+        color: #8c7b5f;
+        letter-spacing: 0.06em;
+        margin-top: -1px;
+      }
+      #total-label:empty {
+        display: none;
+      }
+      #toast {
+        position: fixed;
+        top: calc(env(safe-area-inset-top) + clamp(118px, 17vh, 146px));
+        left: 50%;
+        transform: translate(-50%, -10px) scale(0.95);
+        background: #173e32e6;
+        color: #fffbe7;
+        padding: 8px 18px;
+        border-radius: 99px;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        box-shadow: 0 6px 20px #1f39262e, inset 0 1px #ffffff30;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.28s, transform 0.28s;
+        white-space: nowrap;
+        z-index: 5;
+      }
+      #toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(1);
+      }
       #hint {
         position: absolute;
         left: 50%;
@@ -286,6 +321,10 @@
         font-size: 18px;
         letter-spacing: 0.1em;
       }
+      #sound.muted .waves,
+      #sound:not(.muted) .mute-x {
+        display: none;
+      }
       @media (max-width: 740px) {
         h1 {
           font-size: 23px;
@@ -301,8 +340,15 @@
         #status {
           top: calc(54px + 3vh);
           width: 202px;
-          padding: 7px 17px 12px;
+          padding: 7px 17px 10px;
           gap: 4px 8px;
+        }
+        #total-label {
+          font-size: 10px;
+        }
+        #toast {
+          top: calc(54px + 3vh + 76px);
+          font-size: 13px;
         }
         #count {
           font-size: 21px;
@@ -432,8 +478,28 @@
         >
         <span id="counter"><b id="count">0</b> / 6</span>
         <div id="segments" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div id="total-label" aria-hidden="true"></div>
       </div>
       <nav>
+        <button id="sound" aria-label="关闭音效" title="关闭音效" aria-pressed="true">
+          <svg
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2.4"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path d="M11 5 6 9H3v6h3l5 4Z" fill="currentColor" stroke="none" />
+            <g class="waves">
+              <path d="M15.2 9.2a4 4 0 0 1 0 5.6" />
+              <path d="M18.3 6.3a8 8 0 0 1 0 11.4" />
+            </g>
+            <g class="mute-x">
+              <path d="m16 9 5 6m0-6-5 6" />
+            </g>
+          </svg>
+        </button>
         <button id="reset" aria-label="重新开始" title="重新开始">
           <svg
             viewBox="0 0 24 24"
@@ -454,6 +520,7 @@
         </button>
       </nav>
     </header>
+    <div id="toast" role="status" aria-live="polite"></div>
     <div id="hint">
       <svg
         width="48"
@@ -816,21 +883,51 @@
           bark: ['#ffbf67', '#d78036', '#a34e24', '#66321c', '#412219'],
           sap: '#ffdf88',
           heart: '#f3a75b',
-          ring: '#ae5827'
+          ring: '#ae5827',
+          chips: ['#ffdb82', '#fff3ab', '#d88737', '#ffe4a1'],
+          cutDist: 370,
+          tone: { base: 1080, body: 245, snap: 520 }
         },
         {
           name: '樱桃木',
           bark: ['#eeaa61', '#a95532', '#763225', '#49221d', '#341b18'],
           sap: '#ffd398',
           heart: '#e28058',
-          ring: '#993d29'
+          ring: '#993d29',
+          chips: ['#ffcca0', '#ffe6b8', '#c66842', '#e89362'],
+          cutDist: 390,
+          tone: { base: 860, body: 195, snap: 440 }
+        },
+        {
+          name: '翠竹',
+          bark: ['#b7de6f', '#7cb34c', '#4e8a3a', '#31612b', '#20421e'],
+          sap: '#f5f2c8',
+          heart: '#e5e0a2',
+          ring: '#6f8f45',
+          chips: ['#dceda4', '#fffbd4', '#97c95e', '#c2dc7a'],
+          cutDist: 235,
+          hollow: true,
+          tone: { base: 1420, body: 390, snap: 760 }
         },
         {
           name: '白桦木',
           bark: ['#fff8dd', '#e2c793', '#be9c70', '#856348', '#4a3430'],
           sap: '#fff0b8',
           heart: '#eeb875',
-          ring: '#bc783a'
+          ring: '#bc783a',
+          chips: ['#fff2c4', '#ffffff', '#dfc08e', '#f2d99a'],
+          cutDist: 345,
+          tone: { base: 1240, body: 285, snap: 600 }
+        },
+        {
+          name: '金檀木',
+          bark: ['#ffd878', '#d99a32', '#9e621c', '#5e3714', '#38210f'],
+          sap: '#ffe9a6',
+          heart: '#e8a238',
+          ring: '#8f4f16',
+          chips: ['#ffe180', '#fff4bd', '#d48d28', '#f2b94e'],
+          cutDist: 400,
+          tone: { base: 780, body: 175, snap: 410 }
         }
       ];
       let level = 0,
@@ -842,11 +939,290 @@
         clock = 0,
         stroke = 0,
         velocity = 0,
-        lastMove = -1;
+        lastMove = -1,
+        hitstop = 0,
+        kick = 0,
+        toastTimer = null,
+        total = 0;
+      try {
+        total = max(0, parseInt(localStorage.getItem('wood-cut-total') || '0', 10) || 0);
+      } catch {}
       let paused = false,
         particles = [],
+        pile = [],
         pointer = null,
         keyboard = false;
+      function saveTotal() {
+        try {
+          localStorage.setItem('wood-cut-total', String(total));
+        } catch {}
+      }
+      function vibrate(pattern) {
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          try {
+            navigator.vibrate(pattern);
+          } catch {}
+        }
+      }
+      function showToast(text) {
+        const el = $('toast');
+        if (!el) return;
+        el.textContent = text;
+        el.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
+      }
+      function addPileSlice(wObj) {
+        const n = pile.length;
+        const side = n % 2 === 0 ? 1 : -1;
+        const layer = Math.floor(n / 8);
+        const slot = (n % 8) / 2;
+        const x = side * (162 + (slot % 4) * 44 + (Math.random() - 0.5) * 18);
+        const y = 278 + (slot % 2) * 20 - layer * 13 + (Math.random() - 0.5) * 6;
+        const r = 24 + Math.random() * 5;
+        const rot = (Math.random() - 0.5) * 0.45;
+        pile.push({ x, y, r, rot, wood: wObj, bounce: 1 });
+        if (pile.length > 28) pile.shift();
+      }
+      function drawPile(dt) {
+        for (const s of pile) {
+          if (s.bounce > 0) s.bounce = max(0, s.bounce - dt * 5.2);
+          const hop = sin(s.bounce * PI) * 12 * s.bounce;
+          const sw = s.wood;
+          c.save();
+          c.translate(s.x, s.y - hop);
+          c.rotate(s.rot);
+          oval('#1d331740', 0, s.r * 0.42 + hop * 0.6, s.r * 1.08, s.r * 0.34);
+          // Disc side rim + top cut face.
+          oval(sw.bark[3], 0, 5, s.r, s.r * 0.46);
+          oval(sw.bark[1], 0, 0, s.r, s.r * 0.44);
+          oval(sw.sap, 0, 0, s.r * 0.85, s.r * 0.36);
+          oval(sw.heart, 0, 0, s.r * 0.66, s.r * 0.27);
+          if (sw.hollow) {
+            oval('#2c3d22', 0, 0, s.r * 0.42, s.r * 0.17);
+            oval('#182414', 0, 0, s.r * 0.28, s.r * 0.11);
+          } else {
+            c.strokeStyle = sw.ring;
+            c.globalAlpha = 0.42;
+            c.lineWidth = 1.6;
+            c.beginPath();
+            c.ellipse(0, 0, s.r * 0.42, s.r * 0.17, 0, 0, TAU);
+            c.stroke();
+            c.globalAlpha = 1;
+          }
+          c.restore();
+        }
+      }
+      const sound = (() => {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        let ctx = null,
+          master = null,
+          noiseBuf = null,
+          scrapeFilter = null,
+          scrapeGain = null,
+          bodyFilter = null,
+          bodyGain = null,
+          toothOsc = null,
+          lastTick = 0,
+          active = false,
+          muted = false;
+        try {
+          muted = localStorage.getItem('wood-cut-muted') === '1';
+        } catch {}
+        function updateBtn() {
+          const btn = $('sound');
+          if (!btn) return;
+          btn.classList.toggle('muted', muted);
+          btn.setAttribute('aria-pressed', String(!muted));
+          const label = muted ? '开启音效' : '关闭音效';
+          btn.setAttribute('aria-label', label);
+          btn.title = label;
+        }
+        function makeNoise(ac) {
+          const len = ac.sampleRate * 2;
+          const buf = ac.createBuffer(1, len, ac.sampleRate);
+          const data = buf.getChannelData(0);
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            // Warm pink-ish noise avoids harsh digital hiss.
+            b0 = 0.997 * b0 + w * 0.029;
+            b1 = 0.985 * b1 + w * 0.032;
+            b2 = 0.950 * b2 + w * 0.048;
+            data[i] = max(-1, min(1, (b0 + b1 + b2 + w * 0.42) * 0.95));
+          }
+          return buf;
+        }
+        function setup() {
+          if (!AudioCtx || ctx) return;
+          try {
+            ctx = new AudioCtx();
+            noiseBuf = makeNoise(ctx);
+            master = ctx.createGain();
+            master.gain.value = muted ? 0 : 0.72;
+            master.connect(ctx.destination);
+
+            const gate = ctx.createGain();
+            gate.gain.value = 0.72;
+            gate.connect(master);
+
+            toothOsc = ctx.createOscillator();
+            toothOsc.type = 'sawtooth';
+            toothOsc.frequency.value = 26;
+            const toothDepth = ctx.createGain();
+            toothDepth.gain.value = 0.24;
+            toothOsc.connect(toothDepth);
+            toothDepth.connect(gate.gain);
+            toothOsc.start();
+
+            const sSrc = ctx.createBufferSource();
+            sSrc.buffer = noiseBuf;
+            sSrc.loop = true;
+            scrapeFilter = ctx.createBiquadFilter();
+            scrapeFilter.type = 'bandpass';
+            scrapeFilter.frequency.value = 1080;
+            scrapeFilter.Q.value = 2.1;
+            scrapeGain = ctx.createGain();
+            scrapeGain.gain.value = 0;
+            sSrc.connect(scrapeFilter);
+            scrapeFilter.connect(scrapeGain);
+            scrapeGain.connect(gate);
+            sSrc.start();
+
+            const bSrc = ctx.createBufferSource();
+            bSrc.buffer = noiseBuf;
+            bSrc.loop = true;
+            bodyFilter = ctx.createBiquadFilter();
+            bodyFilter.type = 'bandpass';
+            bodyFilter.frequency.value = 245;
+            bodyFilter.Q.value = 4.2;
+            bodyGain = ctx.createGain();
+            bodyGain.gain.value = 0;
+            bSrc.connect(bodyFilter);
+            bodyFilter.connect(bodyGain);
+            bodyGain.connect(master);
+            bSrc.start();
+          } catch {
+            ctx = null;
+          }
+        }
+        function unlock() {
+          if (!AudioCtx) return;
+          setup();
+          if (ctx && ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
+        }
+        function woodTap(freq, dur, gainVal) {
+          if (!ctx || muted || ctx.state !== 'running') return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(max(55, freq * 0.42), now + dur);
+          g.gain.setValueAtTime(gainVal, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(g);
+          g.connect(master);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        }
+        function saw(distance, direction, p, wObj) {
+          if (muted) return;
+          unlock();
+          if (!ctx || !scrapeGain || ctx.state !== 'running') return;
+          const perfNow = window.performance && window.performance.now ? window.performance.now() : Date.now();
+          const elapsed = lastTick ? max(8, min(120, perfNow - lastTick)) : 16;
+          lastTick = perfNow;
+          const speed = clamp((distance / elapsed) * 1.45);
+          const energy = max(0.18, speed);
+          const tone = wObj.tone;
+          const dirPitch = direction >= 0 ? 1.13 : 0.87;
+          const strain = p > 0.84 ? 1 + (p - 0.84) * 0.85 : 1;
+          const depthPitch = (1.08 - p * 0.22) * strain;
+          const now = ctx.currentTime;
+          active = true;
+          scrapeFilter.frequency.setTargetAtTime(tone.base * dirPitch * depthPitch, now, 0.02);
+          scrapeFilter.Q.setTargetAtTime(1.8 + p * 1.1, now, 0.03);
+          bodyFilter.frequency.setTargetAtTime(tone.body * (0.94 + p * 0.22) * (direction >= 0 ? 1.04 : 0.96), now, 0.025);
+          toothOsc.frequency.setTargetAtTime(16 + energy * 34, now, 0.025);
+          scrapeGain.gain.setTargetAtTime(0.24 * energy, now, 0.015);
+          bodyGain.gain.setTargetAtTime(0.16 * energy * (0.78 + p * 0.45), now, 0.02);
+        }
+        function stop() {
+          if (!ctx || !scrapeGain || !active) return;
+          active = false;
+          const now = ctx.currentTime;
+          scrapeGain.gain.setTargetAtTime(0, now, 0.028);
+          bodyGain.gain.setTargetAtTime(0, now, 0.032);
+        }
+        function snap(wObj) {
+          if (!ctx || muted || ctx.state !== 'running') return;
+          const tone = wObj.tone;
+          const now = ctx.currentTime;
+          stop();
+          // Crisp fiber crack burst.
+          const src = ctx.createBufferSource();
+          src.buffer = noiseBuf;
+          const flt = ctx.createBiquadFilter();
+          flt.type = 'bandpass';
+          flt.frequency.setValueAtTime(tone.snap * 2.1, now);
+          flt.frequency.exponentialRampToValueAtTime(tone.snap * 0.55, now + (wObj.hollow ? 0.1 : 0.13));
+          flt.Q.value = wObj.hollow ? 2.8 : 1.6;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(wObj.hollow ? 0.54 : 0.48, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          src.connect(flt);
+          flt.connect(g);
+          g.connect(master);
+          src.start(now, Math.random() * 1.4, 0.17);
+          // Hollow wooden thump as the slice breaks free.
+          woodTap(tone.body * (wObj.hollow ? 1.45 : 1.15), wObj.hollow ? 0.16 : 0.13, 0.34);
+        }
+        function settle(wObj) {
+          if (!ctx || muted || ctx.state !== 'running') return;
+          woodTap(wObj.tone.body * 0.72, 0.12, 0.24);
+        }
+        function complete() {
+          if (!ctx || muted || ctx.state !== 'running') return;
+          const now = ctx.currentTime;
+          [523.25, 659.25, 783.99].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            const t = now + i * 0.095;
+            osc.frequency.setValueAtTime(freq, t);
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(0.16, t + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+            osc.connect(g);
+            g.connect(master);
+            osc.start(t);
+            osc.stop(t + 0.45);
+          });
+        }
+        function toggle() {
+          muted = !muted;
+          try {
+            localStorage.setItem('wood-cut-muted', muted ? '1' : '0');
+          } catch {}
+          updateBtn();
+          if (muted) {
+            stop();
+            if (master && ctx) master.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+          } else {
+            unlock();
+            if (master && ctx) {
+              master.gain.setTargetAtTime(0.72, ctx.currentTime, 0.02);
+              woodTap(420, 0.07, 0.18);
+            }
+          }
+          const btn = $('sound');
+          if (btn) btn.blur();
+        }
+        document.addEventListener('WeixinJSBridgeReady', unlock, false);
+        updateBtn();
+        return { unlock, saw, stop, snap, settle, complete, toggle };
+      })();
       function shadow(x, y, rx, ry, alpha) {
         c.save();
         c.translate(x, y);
@@ -972,24 +1348,32 @@
         outline('#ffda88', 2.3);
         ring(94, 0.8, -1);
         fill(grad(-18, -86, 56, 114, wood.sap, wood.heart, wood.sap));
-        const offset = -10 + sin(id * 0.42) * 4;
-        for (let i = 0; i < 14; i++) {
-          const r = 7.3 + i * 6.91 + sin(i * 4) * 1.8;
-          ring(r, min(1, r / 25), (1 - r / 104) * offset);
-          c.globalAlpha = i % 3 === 1 ? 0.53 : 0.32;
-          outline(wood.ring, rand(1.7, 4.6));
-          c.globalAlpha = 0.4;
-          ring(r + 2.1, min(1, r / 25), (1 - r / 104) * offset);
-          outline('#fff8bc', 1.65);
-        }
-        c.globalAlpha = 1;
-        oval(wood.ring, offset, offset * 0.36, 3, 4);
-        for (let j = 0; j < 8; j++) {
-          c.save();
-          c.rotate(j * 0.82 + sin(j) * 0.53 + 0.07 * id);
-          const k = j % 3 === 0 ? rand(56, 79) : rand(85, 99);
-          poly('#783414c7', [107, -2], [91, -1], [k, 6], [91, 2], [107, 2]);
-          c.restore();
+        if (wood.hollow) {
+          ring(74, 0.35, -2);
+          fill(grad(-20, -40, 30, 60, '#5a6d3c', '#2b3d20', '#182413'));
+          outline('#c8d48c', 3.5);
+          ring(58, 0.25, -4);
+          fill('#1a2815');
+        } else {
+          const offset = -10 + sin(id * 0.42) * 4;
+          for (let i = 0; i < 14; i++) {
+            const r = 7.3 + i * 6.91 + sin(i * 4) * 1.8;
+            ring(r, min(1, r / 25), (1 - r / 104) * offset);
+            c.globalAlpha = i % 3 === 1 ? 0.53 : 0.32;
+            outline(wood.ring, rand(1.7, 4.6));
+            c.globalAlpha = 0.4;
+            ring(r + 2.1, min(1, r / 25), (1 - r / 104) * offset);
+            outline('#fff8bc', 1.65);
+          }
+          c.globalAlpha = 1;
+          oval(wood.ring, offset, offset * 0.36, 3, 4);
+          for (let j = 0; j < 8; j++) {
+            c.save();
+            c.rotate(j * 0.82 + sin(j) * 0.53 + 0.07 * id);
+            const k = j % 3 === 0 ? rand(56, 79) : rand(85, 99);
+            poly('#783414c7', [107, -2], [91, -1], [k, 6], [91, 2], [107, 2]);
+            c.restore();
+          }
         }
         c.restore();
       }
@@ -1188,7 +1572,7 @@
             r: Math.random() * 7 + 2,
             t: 0,
             life: 0.35 + Math.random() * 0.5,
-            color: ['#ffdb82', '#fff3ab', '#d88737', '#ffe4a1'][j % 4]
+            color: wood.chips[j % wood.chips.length]
           });
         }
       }
@@ -1241,18 +1625,25 @@
         motes();
         c.scale(scale, scale);
         c.translate(-30 * clamp((1.45 - w / h) * 3), 0);
+        const punch = reduce ? 0 : kick * 6.5;
+        c.translate(0, punch * 0.45);
         stand();
-        const falling = phase !== 'playing',
+        const entering = phase === 'entering',
+          falling = phase === 'falling',
           index = falling ? count - 1 : count,
           len = LENGTH - WIDTH * index;
+        const enterE = entering ? ease(clamp(timer / 0.56)) : 1;
+        const enterX = entering ? (1 - enterE) * -280 : 0;
+        const enterY = entering ? (1 - enterE) * -175 - sin(enterE * PI) * 28 * (1 - enterE) : 0;
         const shift = falling ? (ease(clamp((timer - 0.19) / 0.52)) * WIDTH) / 2 : 0;
-        const left = -len / 2 - 12 + shift,
+        const left = -len / 2 - 12 + shift + enterX,
           right = left + len,
           cut = right - WIDTH;
-        const wobble = reduce ? 0 : velocity * sin(clock * 91) * 1.4;
-        c.translate(0, wobble);
+        const tension = phase === 'playing' ? clamp((progress - 0.84) / 0.16) : 0;
+        const wobble = reduce ? 0 : velocity * sin(clock * 91) * (1.4 + tension * 2.1) + punch * 0.55;
+        c.translate(0, wobble + enterY);
         trunk(left, cut, 0, index + 1);
-        c.translate(0, -wobble);
+        c.translate(0, -(wobble + enterY));
         seed = 64;
         for (const x of [-86, 86]) {
           beam(x + 20, 1);
@@ -1268,17 +1659,35 @@
             grass(u - 11, v + 10, 7, '#a4c455');
           }
         }
+        drawPile(dt);
         c.translate(0, wobble);
         const travel = stroke * 58 - 49,
           lift = falling
             ? ease(clamp(timer / 0.45)) * (clearance * 2 + 32) - ease(clamp((timer - 0.45) / 0.27)) * 32
-            : 0;
+            : entering
+              ? (1 - enterE) * 145
+              : 0;
         if (!falling || count < GOAL) {
-          saw(cut - 2 * shift, progress, travel, lift + (progress === 0 && !reduce ? 2 + 2 * sin(clock * 2) : 0));
+          saw(
+            cut - 2 * shift - enterX,
+            entering ? 0 : progress,
+            travel,
+            lift + (progress === 0 && !reduce && phase === 'playing' ? 2 + 2 * sin(clock * 2) : 0)
+          );
         }
-        if (!falling) {
-          trunk(cut, right, len - WIDTH, index);
-          seam(cut, progress);
+        if (phase === 'playing' || entering) {
+          c.translate(0, enterY);
+          if (tension > 0 && !reduce) {
+            c.save();
+            c.translate(sin(clock * 127) * tension * 3.2, cos(clock * 113) * tension * 1.6);
+            trunk(cut, right, len - WIDTH, index);
+            seam(cut, progress);
+            c.restore();
+          } else {
+            trunk(cut, right, len - WIDTH, index);
+            seam(cut, entering ? 0 : progress);
+          }
+          c.translate(0, -enterY);
         } else {
           const t = timer,
             [x, y] = P(right - shift, 0, 0);
@@ -1305,12 +1714,18 @@
       function update() {
         if ($('count').textContent !== String(count)) $('count').textContent = count;
         if ($('wood').textContent !== wood.name) $('wood').textContent = wood.name;
+        const totEl = $('total-label');
+        const totText = total > 0 ? `累计已切 ${total} 片` : '';
+        if (totEl && totEl.textContent !== totText) totEl.textContent = totText;
         [...$('segments').children].forEach((el, i) => el.classList.toggle('filled', i < count));
-        $('hint').classList.toggle('gone', !!count || progress > 0.035);
+        $('hint').classList.toggle('gone', total > 0 || !!count || progress > 0.035);
       }
       function cutBy(distance, direction) {
         if (phase !== 'playing' || paused || distance <= 0) return;
-        progress = clamp(progress + min(distance, 370) / 370);
+        const tension = clamp((progress - 0.84) / 0.16);
+        const eff = distance * (1 - tension * 0.22);
+        const cutDist = wood.cutDist || 370;
+        progress = clamp(progress + min(eff, cutDist) / cutDist);
         stroke = max(-1, min(1, stroke + (direction * distance) / 73));
         velocity = 1;
         lastMove = clock;
@@ -1321,33 +1736,49 @@
           phase = 'falling';
           timer = 0;
           count++;
-          burst(...P(x, 8, 90), 38, true);
+          total++;
+          saveTotal();
+          hitstop = reduce ? 0 : 0.045;
+          kick = 1;
+          burst(...P(x, 8, 90), 42, true);
+          sound.snap(wood);
+          vibrate(18);
+        } else {
+          sound.saw(distance, direction, progress, wood);
         }
         update();
       }
       function release() {
         pointer = null;
         keyboard = false;
+        sound.stop();
       }
-      function openMenu(finished) {
+      function openMenu() {
         paused = true;
         release();
-        $('title').textContent = finished ? '这一段切好了！' : '小憩一下';
-        $('info').textContent = `${wood.name} · 已切 ${count} / ${GOAL} 片`;
-        $('continue').textContent = finished ? `下一段 · ${types[(level + 1) % types.length].name}` : '继续锯木';
+        $('title').textContent = '小憩一下';
+        $('info').textContent = `${wood.name} ${count} / ${GOAL} · 累计已切 ${total} 片`;
+        $('continue').textContent = '继续锯木';
         if ($('menu').showModal) $('menu').showModal();
         else $('menu').setAttribute('open', '');
       }
       function reset(next) {
         release();
-        level = next ? level + 1 : 0;
+        if (next) {
+          level++;
+        } else {
+          level = 0;
+          pile = [];
+        }
         wood = types[level % types.length];
         count = 0;
         progress = 0;
-        phase = 'playing';
+        phase = next ? 'entering' : 'playing';
         particles = [];
         stroke = 0;
         velocity = 0;
+        hitstop = 0;
+        kick = 0;
         paused = false;
         timer = 0;
         update();
@@ -1355,11 +1786,11 @@
       function resume() {
         if ($('menu').close) $('menu').close();
         else $('menu').removeAttribute('open');
-        if (phase === 'finished') reset(true);
-        else paused = false;
+        paused = false;
         $('continue').blur();
         $('pause').blur();
       }
+      $('sound').onclick = () => sound.toggle();
       $('pause').onclick = () => openMenu(false);
       $('reset').onclick = () => {
         reset(false);
@@ -1372,6 +1803,7 @@
       };
       function beginDrag(e, id) {
         if (!ready || paused || pointer) return;
+        sound.unlock();
         pointer = { id, x: e.clientX, y: e.clientY };
       }
       function moveDrag(e, id) {
@@ -1385,7 +1817,10 @@
         pointer.y = e.clientY;
       }
       function endDrag(id) {
-        if (pointer && pointer.id === id) pointer = null;
+        if (pointer && pointer.id === id) {
+          pointer = null;
+          sound.stop();
+        }
       }
       if (window.PointerEvent) {
         scene.onpointerdown = (e) => {
@@ -1415,6 +1850,7 @@
       window.addEventListener('keydown', (e) => {
         if (e.code === 'Space' && !paused && e.target.tagName !== 'BUTTON') {
           e.preventDefault();
+          sound.unlock();
           if (!e.repeat) keyboard = true;
         }
         if (e.code === 'Escape' && !e.repeat && !paused) {
@@ -1423,7 +1859,10 @@
         }
       });
       window.addEventListener('keyup', (e) => {
-        if (e.code === 'Space') keyboard = false;
+        if (e.code === 'Space') {
+          keyboard = false;
+          sound.stop();
+        }
       });
       const onLayout = () => resize();
       const onRestore = () => resize(true);
@@ -1446,22 +1885,50 @@
         if (!ready) resize();
         if (ready && !paused) {
           clock += dt;
-          if (keyboard) cutBy(275 * dt, Math.sign(cos(clock * 9)));
-          if (clock - lastMove > 0.08) velocity = max(0, velocity - dt * 6);
+          if (hitstop > 0) {
+            hitstop = max(0, hitstop - dt);
+            draw(0);
+            lastPaint = ms;
+            requestAnimationFrame(frame);
+            return;
+          }
+          if (kick > 0) kick = max(0, kick - dt * 6.5);
+          if (keyboard && phase === 'playing') cutBy(275 * dt, Math.sign(cos(clock * 9)));
+          if (clock - lastMove > 0.08) {
+            velocity = max(0, velocity - dt * 6);
+            sound.stop();
+          }
           if (phase === 'falling') {
             timer += dt;
             stroke *= max(0, 1 - 8 * dt);
             if (timer >= 0.72) {
+              addPileSlice(wood);
               if (count === GOAL) {
-                phase = 'finished';
-                openMenu(true);
+                const prevName = wood.name;
+                sound.complete();
+                vibrate([14, 35, 22]);
+                reset(true);
+                showToast(`${prevName}切好了！换上${wood.name}`);
               } else {
                 phase = 'playing';
                 progress = 0;
               }
             }
+          } else if (phase === 'entering') {
+            timer += dt;
+            if (timer >= 0.56) {
+              phase = 'playing';
+              sound.settle(wood);
+            }
           }
-          const idle = !velocity && !pointer && !particles.length && !keyboard && phase === 'playing';
+          const idle =
+            !velocity &&
+            !kick &&
+            !pointer &&
+            !particles.length &&
+            !pile.some((s) => s.bounce > 0) &&
+            !keyboard &&
+            phase === 'playing';
           if (!paused && (!idle || ms - lastPaint >= 32)) {
             draw(dt);
             lastPaint = ms;
